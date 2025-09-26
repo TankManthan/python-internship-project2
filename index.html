@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Webcam Weather Dashboard</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f7f9fc;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #333;
+        }
+
+        #container {
+            display: flex;
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+            width: 360px;
+        }
+
+        img {
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+        }
+
+        .timestamp {
+            font-size: 11px;
+            color: #666;
+            margin-top: 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 6px;
+        }
+
+        th {
+            background: #f0f0f0;
+        }
+
+        tr:nth-child(even) {
+            background: #fafafa;
+        }
+
+        .comfort {
+            font-weight: bold;
+            padding: 8px;
+            border-radius: 5px;
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        .Comfortable {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .Uncomfortable {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .Extreme {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        #upload-section {
+            margin-top: 30px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>📷 Live Webcam + Weather Analysis</h1>
+    <div id="status">Connecting...</div>
+    <div id="container">
+        <div>
+            <h3>Live Webcam Feed</h3>
+            <img id="webcam" src="http://localhost:5000/video" width="480" height="360" />
+        </div>
+        <div>
+            <h3>Weather Data (Live)</h3>
+            <div id="result" class="card"></div>
+        </div>
+    </div>
+
+    <div id="upload-section">
+        <h3>📤 Analyze Uploaded Image</h3>
+        <form id="uploadForm">
+            <input type="file" id="imageInput" accept="image/*" required />
+            <button type="submit">Upload & Analyze</button>
+        </form>
+        <div id="uploadResult" class="card" style="margin-top:15px;"></div>
+    </div>
+
+    <script>
+        const statusEl = document.getElementById("status");
+        const resultEl = document.getElementById("result");
+        const uploadForm = document.getElementById("uploadForm");
+        const imageInput = document.getElementById("imageInput");
+        const uploadResultEl = document.getElementById("uploadResult");
+
+        // ---- WebSocket (Live Webcam Data) ----
+        const ws = new WebSocket("ws://localhost:8000");
+        ws.onopen = () => statusEl.textContent = "✅ Connected to WebSocket";
+        ws.onclose = () => statusEl.textContent = "❌ Disconnected from WebSocket";
+        ws.onerror = (err) => { console.error("WebSocket error", err); statusEl.textContent = "⚠️ WebSocket error"; };
+
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            renderResult(resultEl, data, "Live Webcam");
+        };
+
+        // ---- Upload Form ----
+        uploadForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const file = imageInput.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const res = await fetch("http://localhost:5000/analyze-image", {
+                method: "POST",
+                body: formData
+            });
+
+            const data = await res.json();
+            renderResult(uploadResultEl, data, "Uploaded Image");
+        });
+
+        // ---- Helper: Render Results ----
+        function renderResult(container, data, title) {
+            if (!data.sun) {
+                container.innerHTML = "<p>⚠️ Error analyzing image</p>";
+                return;
+            }
+
+            container.innerHTML = `
+        <strong>${title}</strong><br><br>
+        <table>
+          <tr><th>Parameter</th><th>Status</th><th>Index</th></tr>
+          <tr><td>☀️ Sun</td><td>${data.sun.label}</td><td>${data.sun.index}${data.sun.unit}</td></tr>
+          <tr><td>💧 Wetness</td><td>${data.wetness.label}</td><td>${data.wetness.index}${data.wetness.unit}</td></tr>
+          <tr><td>💨 Wind</td><td>${data.wind.label}</td><td>${data.wind.index}${data.wind.unit}</td></tr>
+          <tr><td>🌡 Temperature</td><td>${data.temperature.label}</td><td>${data.temperature.index}${data.temperature.unit}</td></tr>
+          <tr><td>💦 Humidity</td><td>${data.humidity.label}</td><td>${data.humidity.index}${data.humidity.unit}</td></tr>
+          <tr><td>🌫 Visibility</td><td>${data.visibility.label}</td><td>${data.visibility.index}${data.visibility.unit}</td></tr>
+          <tr><td>🔈 Noise</td><td>${data.noise.label}</td><td>${data.noise.index}${data.noise.unit}</td></tr>
+        </table>
+        <div class="comfort ${data.comfort.label}">
+          🏡 Comfort Index: ${data.comfort.label} (${data.comfort.index}${data.comfort.unit})
+        </div>
+        <div class="timestamp">Last updated: ${data.timestamp}</div>
+      `;
+        }
+    </script>
+</body>
+
+</html>
